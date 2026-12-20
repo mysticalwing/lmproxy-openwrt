@@ -91,7 +91,7 @@ def inspect_url(url: str, out_dir: Path) -> dict[str, str]:
     result = {
         **vendor,
         "firmware": firmware,
-        "tag": f"v{firmware}",
+        "tag": firmware,
         "apk_path": str(apk_path),
         "service": vendor["package"].replace("-", "_"),
     }

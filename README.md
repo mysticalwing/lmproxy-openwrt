@@ -12,13 +12,13 @@ This repository is self-contained and does not depend on nix.router.
 Each image is identified by two versions from `lock.json`:
 
 ```text
-<openwrt-version>+lmproxy-<lmproxy-version>
+lmproxy-<lmproxy-version>+openwrt-<openwrt-version>
 ```
 
 Current lock:
 
 ```text
-25.12.6+lmproxy-7.5.1-r1796494606
+lmproxy-7.5.1-r1796494606+openwrt-25.12.6
 ```
 
 Print it with:
@@ -113,13 +113,13 @@ Names without `-efi` are for BIOS. Proxmox Import accepts `.qcow2` directly.
 ## GitHub Actions
 
 `.github/workflows/build.yml` builds the image on pushes to `master` or
-`main`, manual dispatch, and `v*` tags. A tag must match
-`v<firmware-version>`. Tagged builds are published as a GitHub Release.
+`main`, manual dispatch, and `lmproxy-*` tags. A tag must match
+`<firmware-version>`. Tagged builds are published as a GitHub Release.
 
 `.github/workflows/update-image.yml` is a manual workflow. Pass a vendor zip
 or APK download URL. The job extracts the OpenWrt 25.x x86_64 APK, reads its
 package name and version, and looks up the GitHub Release
-`v<firmware-version>`. If that release already stores the same APK, the job
+`<firmware-version>`. If that release already stores the same APK, the job
 stops. If the release is missing, the job updates `lock.json`, builds the
 image, commits the new lock to the branch that started the workflow, and
 publishes the `.qcow2` files, `SHA256SUMS`, and `lock.json` on that release.

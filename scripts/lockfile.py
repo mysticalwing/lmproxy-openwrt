@@ -39,7 +39,7 @@ def load_lock() -> dict:
 
 
 def firmware_version(lock: dict) -> str:
-    return f"{lock['openwrt_version']}+lmproxy-{lock['vendor']['version']}"
+    return f"lmproxy-{lock['vendor']['version']}+openwrt-{lock['openwrt_version']}"
 
 
 def sha256_file(path: Path) -> str:
