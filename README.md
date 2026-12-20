@@ -31,6 +31,8 @@ python3 scripts/build.py --print-version
 
 - Official OpenWrt Image Builder, profile `generic`
 - LuCI, installed as `luci-ssl`
+- QEMU Guest Agent (`qemu-ga`), so Proxmox can show the guest IPv4 address
+  and shut the VM down cleanly
 - The locked lmproxy APK from `lock.json`
 - First-boot defaults in `files/etc/uci-defaults/99z-lan-proxy`:
   - hostname `lmproxy-openwrt`
@@ -149,17 +151,21 @@ Example for SeaBIOS:
 ```bash
 qm create 200 --name lmproxy-openwrt --memory 2048 --cores 2 --cpu host \
   --net0 virtio,bridge=vmbr0 --ostype l26 --scsihw virtio-scsi-single \
-  --boot order=scsi0 --onboot 1
+  --agent enabled=1 --boot order=scsi0 --onboot 1
 qm importdisk 200 /root/lmproxy-....qcow2 local-lvm
 qm set 200 --scsi0 local-lvm:vm-200-disk-0
 qm start 200
 ```
 
 Attach one VirtIO NIC to the LAN bridge. Keep the VM without a swap disk.
-lmproxy refuses to run when swap is present.
+lmproxy refuses to run when swap is present. Enable **QEMU Guest Agent** on
+the VM; Proxmox attaches the virtio serial port when the VM starts. If that
+option is turned on while the VM is already running, shut the VM down and
+start it again.
 
-Find `lmproxy-openwrt` in the DHCP leases of the network attached to `vmbr0`,
-then open LuCI at `http://<vm-ip>/`. Log in as `root` with password `lmproxy`.
+After the agent is running, the VM summary page shows the guest IPv4 address.
+The same address is also in the DHCP leases of the network attached to
+`vmbr0`. Open LuCI at `http://<vm-ip>/`. Log in as `root` with password `lmproxy`.
 Point clients at `http://<vm-ip>:53660` or `socks5://<vm-ip>:53660`. Use the
 IPv4 address. The VM does not listen for management or proxy traffic on IPv6.
 

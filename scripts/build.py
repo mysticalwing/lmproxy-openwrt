@@ -19,7 +19,7 @@ from lockfile import ROOT, die, firmware_version, load_lock, sha256_file
 WORK_DIR = ROOT / ".work"
 DIST_DIR = ROOT / "dist"
 FILES_DIR = ROOT / "files"
-IMAGE_PACKAGES = ("luci-ssl",)
+IMAGE_PACKAGES = ("luci-ssl", "qemu-ga")
 REQUIRED_TRAVERSABLE_DIRS = (
     "etc",
     "lib",
@@ -34,7 +34,12 @@ REQUIRED_READABLE_FILES = (
 REQUIRED_EXECUTABLES = (
     "sbin/ubusd",
     "usr/sbin/uhttpd",
+    "usr/bin/qemu-ga",
+    "etc/init.d/qemu-ga",
+    "etc/hotplug.d/virtio-ports/00-virtio-ports",
+    "etc/hotplug.d/virtio-ports/10-qemu-ga",
 )
+REQUIRED_ENABLED_SERVICES = ("qemu-ga",)
 
 REQUIRED_TOOLS = (
     "make",
@@ -233,6 +238,11 @@ def verify_rootfs(rootfs: Path) -> None:
         mode = path.stat().st_mode & 0o777
         if mode & 0o001 != 0o001:
             die(f"rootfs executable is not runnable: {relative} mode {mode:04o}")
+    rc_dir = rootfs / "etc" / "rc.d"
+    for service in REQUIRED_ENABLED_SERVICES:
+        enabled = sorted(rc_dir.glob(f"S*{service}"))
+        if not enabled:
+            die(f"rootfs service is not enabled: {service}")
     info(f"verified rootfs: {rootfs}")
 
 
