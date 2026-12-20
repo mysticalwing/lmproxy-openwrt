@@ -160,6 +160,8 @@ def stage_imagebuilder(builder_dir: Path, apk_path: Path, lock: dict) -> None:
     shutil.copytree(FILES_DIR, overlay)
     defaults = overlay / "etc" / "uci-defaults" / "99z-lan-proxy"
     defaults.chmod(0o755)
+    static_dns = overlay / "etc" / "hotplug.d" / "iface" / "99-lan-static-dns"
+    static_dns.chmod(0o755)
     write_release_file(overlay, lock)
 
 

@@ -1,0 +1,26 @@
+#!/bin/sh
+# A static LAN client does not receive DNS from DHCP. If the interface has a
+# gateway and no DNS servers, use the main router as the resolver.
+
+[ "$INTERFACE" = "lan" ] || exit 0
+
+case "$ACTION" in
+	ifup|ifupdate) ;;
+	*) exit 0 ;;
+esac
+
+[ "$(uci -q get network.lan.proto)" = "static" ] || exit 0
+[ -z "$(uci -q get network.lan.dns)" ] || exit 0
+
+gateway="$(uci -q get network.lan.gateway)"
+[ -n "$gateway" ] || exit 0
+
+uci add_list network.lan.dns="$gateway"
+uci commit network
+logger -t lmproxy-openwrt "set lan DNS to gateway $gateway"
+
+# Reload so netifd publishes the new DNS servers. The next ifup sees dns and
+# exits without changing the configuration again.
+ifup lan >/dev/null 2>&1 &
+
+exit 0

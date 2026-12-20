@@ -35,6 +35,8 @@ python3 scripts/build.py --print-version
 - First-boot defaults in `files/etc/uci-defaults/99z-lan-proxy`:
   - hostname `lmproxy-openwrt`
   - LAN as an IPv4 DHCP client
+  - if LAN is later switched to a static address with a gateway and no DNS,
+    `/etc/hotplug.d/iface/99-lan-static-dns` uses the gateway as DNS
   - IPv6 disabled on the host, so the VM does not take a global address
   - local DHCP, DHCPv6, and RA disabled
   - firewall default deny; private IPv4 clients may reach TCP 22/80/443/53660
@@ -64,6 +66,12 @@ passwd
 After boot, open `http://<vm-ip>/` over IPv4, log in to lmproxy, then start the
 proxy. Clients on the same private IPv4 LAN can use the mixed port. Public IPv4
 sources and IPv6 clients are dropped by the guest firewall.
+
+To keep a fixed LAN address, edit `lan` in LuCI: set the protocol to static,
+fill in the IPv4 address, netmask, and gateway, then save and apply. DNS is on
+the Advanced Settings tab as `Use custom DNS servers`. If that field is left
+empty, the image uses the gateway as DNS. A static address without DNS can
+reach the LAN and public IPs, but name lookups fail and lmproxy cannot log in.
 
 ## Build
 
