@@ -87,11 +87,17 @@ Fetch and verify only the APK:
 python3 scripts/fetch_apk.py
 ```
 
+Inspect a vendor zip or APK URL and refresh `lock.json`:
+
+```bash
+python3 scripts/prepare_lock.py --url "$VENDOR_URL" --write
+```
+
 Artifacts are written to `dist/<firmware-version>/`, including `SHA256SUMS`.
-Image names keep both versions, for example:
+Image names keep the OpenWrt and proxy versions, for example:
 
 ```text
-lmproxy-openwrt-25.12.6+lmproxy-7.5.1-r1796494606-x86-64-generic-ext4-combined.qcow2
+lmproxy-7.5.1-r1796494606+openwrt-25.12.6-x86-64-generic-ext4-combined.qcow2
 ```
 
 ## Image files
@@ -110,6 +116,14 @@ Names without `-efi` are for BIOS. Proxmox Import accepts `.qcow2` directly.
 `main`, manual dispatch, and `v*` tags. A tag must match
 `v<firmware-version>`. Tagged builds are published as a GitHub Release.
 
+`.github/workflows/update-image.yml` is a manual workflow. Pass a vendor zip
+or APK download URL. The job extracts the OpenWrt 25.x x86_64 APK, reads its
+package name and version, and looks up the GitHub Release
+`v<firmware-version>`. If that release already stores the same APK, the job
+stops. If the release is missing, the job updates `lock.json`, builds the
+image, commits the new lock to the branch that started the workflow, and
+publishes the `.qcow2` files, `SHA256SUMS`, and `lock.json` on that release.
+
 ## Deploy on Proxmox
 
 Upload the combined ext4 `.qcow2` disk to Proxmox. Use
@@ -126,7 +140,7 @@ Example for SeaBIOS:
 qm create 200 --name lmproxy-openwrt --memory 2048 --cores 2 --cpu host \
   --net0 virtio,bridge=vmbr0 --ostype l26 --scsihw virtio-scsi-single \
   --boot order=scsi0 --onboot 1
-qm importdisk 200 /root/lmproxy-openwrt-....qcow2 local-lvm
+qm importdisk 200 /root/lmproxy-....qcow2 local-lvm
 qm set 200 --scsi0 local-lvm:vm-200-disk-0
 qm start 200
 ```
@@ -145,3 +159,6 @@ IPv4 address. The VM does not listen for management or proxy traffic on IPv6.
 package, version, and SHA-256. After the OpenWrt or vendor package changes,
 update those fields before rebuilding. The firmware version changes whenever
 either version changes.
+
+To rebuild from a new vendor download URL, run the `update-image` workflow
+and paste the URL. The workflow skips firmware that is already published.

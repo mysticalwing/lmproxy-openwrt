@@ -1,0 +1,100 @@
+name: update-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Vendor zip or APK download URL
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-image
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse vendor APK
+        id: inspect
+        env:
+          VENDOR_URL: ${{ inputs.url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/prepare_lock.py --url "$VENDOR_URL" --check-release
+
+      - name: Skip existing firmware
+        if: steps.inspect.outputs.exists == 'true'
+        run: |
+          echo "Firmware ${{ steps.inspect.outputs.firmware }} already exists as ${{ steps.inspect.outputs.tag }}; skipping build."
+          {
+            echo "Firmware \`${{ steps.inspect.outputs.firmware }}\` already exists."
+            echo "Release: ${{ steps.inspect.outputs.tag }}"
+            echo "APK: ${{ steps.inspect.outputs.apk_name }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install host packages
+        if: steps.inspect.outputs.exists != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            gawk \
+            getopt \
+            unzip \
+            rsync \
+            wget \
+            file \
+            zstd \
+            qemu-utils \
+            python3 \
+            gzip
+
+      - name: Update lock and build image
+        if: steps.inspect.outputs.exists != 'true'
+        env:
+          VENDOR_URL: ${{ inputs.url }}
+        run: |
+          python3 scripts/prepare_lock.py --url "$VENDOR_URL" --write
+          python3 scripts/build.py
+
+      - name: Save lock and publish firmware
+        if: steps.inspect.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRMWARE: ${{ steps.inspect.outputs.firmware }}
+          TAG: ${{ steps.inspect.outputs.tag }}
+        run: |
+          test -d "dist/$FIRMWARE"
+          cp lock.json "dist/$FIRMWARE/lock.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lock.json README.md files/etc/uci-defaults/99z-lan-proxy
+          if git diff --cached --quiet; then
+            echo "lock files already match firmware $FIRMWARE"
+          else
+            git commit -m "Update vendor lock to firmware $FIRMWARE."
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "reusing existing tag $TAG"
+          else
+            git tag -a "$TAG" -m "lmproxy-openwrt $FIRMWARE"
+            git push origin "refs/tags/$TAG"
+          fi
+          gh release create "$TAG" "dist/$FIRMWARE/"* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --notes "OpenWrt LAN proxy image for firmware $FIRMWARE."
+          {
+            echo "Published firmware \`$FIRMWARE\`."
+            echo "Release: $TAG"
+          } >> "$GITHUB_STEP_SUMMARY"

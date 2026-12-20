@@ -273,7 +273,10 @@ def artifact_name(original: str, lock: dict) -> str:
     prefix = f"openwrt-{lock['openwrt_version']}-"
     if not original.startswith(prefix):
         die(f"unexpected image name: {original}")
-    return f"lmproxy-openwrt-{firmware_version(lock)}-{original[len(prefix):]}"
+    version = (
+        f"lmproxy-{lock['vendor']['version']}+openwrt-{lock['openwrt_version']}"
+    )
+    return f"{version}-{original[len(prefix):]}"
 
 
 PVE_IMAGE_SUFFIXES = (
