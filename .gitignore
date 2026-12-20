@@ -1,0 +1,6 @@
+.work/
+dist/
+vendor.zip
+*.apk
+__pycache__/
+*.py[oc]

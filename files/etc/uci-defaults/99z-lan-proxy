@@ -1,0 +1,41 @@
+#!/bin/sh
+# First-boot setup for a LAN proxy host: DHCP client, no local DHCP,
+# mixed-port LAN access, transparent proxy and DNS hijack off.
+
+SERVICE='apex_ua_net_lmcl_82bf42b23026'
+ROOT_PASSWORD='lmproxy'
+
+uci set system.@system[0].hostname='lmproxy-openwrt'
+
+passwd root <<EOF || exit 1
+$ROOT_PASSWORD
+$ROOT_PASSWORD
+EOF
+
+uci set network.lan.proto='dhcp'
+uci -q delete network.lan.ipaddr
+uci -q delete network.lan.netmask
+uci -q delete network.lan.gateway
+uci -q delete network.lan.dns
+uci -q delete network.lan.ip6assign
+uci -q delete network.lan.ip6addr
+
+uci set dhcp.lan.ignore='1'
+uci -q set dhcp.lan.dhcpv6='disabled'
+uci -q set dhcp.lan.ra='disabled'
+
+if uci -q get "$SERVICE.config" >/dev/null; then
+  uci set "$SERVICE.config.allow_lan=1"
+  uci set "$SERVICE.config.transparent_proxy=0"
+  uci set "$SERVICE.config.dns_hijack=0"
+  uci commit "$SERVICE"
+  chmod 600 "/etc/config/$SERVICE"
+  /etc/init.d/"$SERVICE" enable
+  /etc/init.d/"$SERVICE" restart
+fi
+
+uci commit network
+uci commit dhcp
+uci commit system
+
+exit 0

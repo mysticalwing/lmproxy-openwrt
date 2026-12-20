@@ -1,0 +1,88 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            gawk \
+            getopt \
+            unzip \
+            rsync \
+            wget \
+            file \
+            zstd \
+            qemu-utils \
+            python3 \
+            gzip
+
+      - name: Resolve firmware version
+        id: version
+        run: |
+          version=$(python3 scripts/build.py --print-version)
+          echo "firmware=$version" >> "$GITHUB_OUTPUT"
+          echo "Firmware version: $version"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [[ "$tag" != "$version" ]]; then
+              echo "tag $GITHUB_REF_NAME does not match firmware version v$version" >&2
+              exit 1
+            fi
+          fi
+
+      - name: Build image
+        run: python3 scripts/build.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lmproxy-openwrt-${{ steps.version.outputs.firmware }}
+          path: dist/${{ steps.version.outputs.firmware }}/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lmproxy-openwrt-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

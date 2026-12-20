@@ -1,0 +1,17 @@
+{
+  "openwrt_version": "25.12.6",
+  "target": "x86/64",
+  "profile": "generic",
+  "rootfs_partsize_mb": 1024,
+  "imagebuilder": {
+    "filename": "openwrt-imagebuilder-25.12.6-x86-64.Linux-x86_64.tar.zst",
+    "sha256": "a792e29bd2233cda67a0823030bfb53c0b61fbb3836b2063e88adf89730d563b"
+  },
+  "vendor": {
+    "url": "https://dl.pbbapi.jw2399.com/apps/lm/lmapp-openwrt-speed.zip",
+    "apk_name": "lmygfbapp-openwrt-speed-25.12-7.5.1-1796493872.apk",
+    "apk_sha256": "2c2977d643c339507296950661d80d53be157f71529cbca9bfa1e33b5009313c",
+    "package": "apex-ua-net-lmcl-82bf42b23026",
+    "version": "7.5.1-r1796494606"
+  }
+}

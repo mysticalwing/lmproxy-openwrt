@@ -1,0 +1,140 @@
+# lmproxy-openwrt
+
+Build a preconfigured OpenWrt x86_64 image that runs lmproxy as a LAN mixed-port
+host. The VM does not act as a router: it takes a DHCP address from the existing
+LAN, leaves gateway and DNS on the main router, and exposes HTTP/SOCKS on port
+`53660`.
+
+This repository is self-contained and does not depend on nix.router.
+
+## Firmware version
+
+Each image is identified by two versions from `lock.json`:
+
+```text
+<openwrt-version>+lmproxy-<lmproxy-version>
+```
+
+Current lock:
+
+```text
+25.12.6+lmproxy-7.5.1-r1796494606
+```
+
+Print it with:
+
+```bash
+python3 scripts/build.py --print-version
+```
+
+## What the image contains
+
+- Official OpenWrt Image Builder, profile `generic`
+- LuCI, installed as `luci-ssl`
+- The locked lmproxy APK from `lock.json`
+- First-boot defaults in `files/etc/uci-defaults/99z-lan-proxy`:
+  - hostname `lmproxy-openwrt`
+  - LAN as a DHCP client
+  - local DHCP disabled
+  - LAN access enabled
+  - transparent proxy and DNS hijack disabled
+  - root password `lmproxy`
+- `/etc/lmproxy-openwrt-release` with the firmware, OpenWrt, and lmproxy versions
+
+The vendor APK installs several shared directories as mode `0700`, including
+`/usr/lib`. The build resets those directories to `0755` before packing the
+disk image, otherwise `ubusd` cannot start.
+
+## Default login
+
+The administrator account is `root`. The preset password is `lmproxy`.
+It is used for the serial console, SSH, and LuCI.
+
+This password is stored in the image and written in this document. Change it
+after the first login if the VM is reachable by other people:
+
+```sh
+passwd
+```
+
+After boot, open `http://<vm-ip>/`, log in to lmproxy, then start the proxy.
+
+## Build
+
+Host tools: `make`, `gcc`, `gawk`, `unzip`, `rsync`, `wget`, `file`, `tar`,
+`zstd`, `python3`, `qemu-img`. OpenWrt Image Builder itself requires
+`python3`. `qemu-img` converts the boot disks to `.qcow2` for Proxmox.
+
+```bash
+python3 scripts/build.py
+```
+
+Reuse a local vendor archive:
+
+```bash
+python3 scripts/build.py --zip /path/to/lmapp-openwrt-speed.zip
+```
+
+Fetch and verify only the APK:
+
+```bash
+python3 scripts/fetch_apk.py
+```
+
+Artifacts are written to `dist/<firmware-version>/`, including `SHA256SUMS`.
+Image names keep both versions, for example:
+
+```text
+lmproxy-openwrt-25.12.6+lmproxy-7.5.1-r1796494606-x86-64-generic-ext4-combined.qcow2
+```
+
+## Image files
+
+This repository exports the two Proxmox boot disks as `.qcow2`. Image
+Builder still produces squashfs, rootfs, and gzip files internally.
+
+- SeaBIOS: `...-generic-ext4-combined.qcow2`
+- OVMF: `...-generic-ext4-combined-efi.qcow2`
+
+Names without `-efi` are for BIOS. Proxmox Import accepts `.qcow2` directly.
+
+## GitHub Actions
+
+`.github/workflows/build.yml` builds the image on pushes to `master` or
+`main`, manual dispatch, and `v*` tags. A tag must match
+`v<firmware-version>`. Tagged builds are published as a GitHub Release.
+
+## Deploy on Proxmox
+
+Upload the combined ext4 `.qcow2` disk to Proxmox. Use
+`generic-ext4-combined.qcow2` for SeaBIOS, or
+`generic-ext4-combined-efi.qcow2` for OVMF. Attach the imported file as the
+VM boot disk.
+
+On Proxmox 8.4 or later, enable the storage `Import` content type, upload
+the `.qcow2`, then import it while creating the VM.
+
+Example for SeaBIOS:
+
+```bash
+qm create 200 --name lmproxy-openwrt --memory 2048 --cores 2 --cpu host \
+  --net0 virtio,bridge=vmbr0 --ostype l26 --scsihw virtio-scsi-single \
+  --boot order=scsi0 --onboot 1
+qm importdisk 200 /root/lmproxy-openwrt-....qcow2 local-lvm
+qm set 200 --scsi0 local-lvm:vm-200-disk-0
+qm start 200
+```
+
+Attach one VirtIO NIC to the LAN bridge. Keep the VM without a swap disk.
+lmproxy refuses to run when swap is present.
+
+Find `lmproxy-openwrt` in the main router's DHCP leases, then open LuCI at
+`http://<vm-ip>/`. Log in as `root` with password `lmproxy`. Point clients at
+`http://<vm-ip>:53660` or `socks5://<vm-ip>:53660`.
+
+## Updating the lock
+
+`lock.json` pins the OpenWrt Image Builder checksum and the lmproxy APK name,
+package, version, and SHA-256. After the OpenWrt or vendor package changes,
+update those fields before rebuilding. The firmware version changes whenever
+either version changes.
