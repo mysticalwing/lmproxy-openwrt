@@ -1,9 +1,9 @@
 # lmproxy-openwrt
 
 Build a preconfigured OpenWrt x86_64 image that runs lmproxy as a LAN mixed-port
-host. The VM does not act as a router: it takes a DHCP address from the existing
-LAN, leaves gateway and DNS on the main router, and exposes HTTP/SOCKS on port
-`53660`.
+host. The VM does not act as a router: it takes an IPv4 DHCP address from the
+existing LAN, leaves gateway and DNS on the main router, and exposes HTTP/SOCKS
+on port `53660`.
 
 This repository is self-contained and does not depend on nix.router.
 
@@ -34,11 +34,15 @@ python3 scripts/build.py --print-version
 - The locked lmproxy APK from `lock.json`
 - First-boot defaults in `files/etc/uci-defaults/99z-lan-proxy`:
   - hostname `lmproxy-openwrt`
-  - LAN as a DHCP client
-  - local DHCP disabled
+  - LAN as an IPv4 DHCP client
+  - IPv6 disabled on the host, so the VM does not take a global address
+  - local DHCP, DHCPv6, and RA disabled
+  - firewall default deny; private IPv4 clients may reach TCP 22/80/443/53660
+    and UDP 53660
   - LAN access enabled
   - transparent proxy and DNS hijack disabled
   - root password `lmproxy`
+- `/etc/sysctl.d/99-lmproxy-ipv4.conf` keeps IPv6 off on external interfaces
 - `/etc/lmproxy-openwrt-release` with the firmware, OpenWrt, and lmproxy versions
 
 The vendor APK installs several shared directories as mode `0700`, including
@@ -57,7 +61,9 @@ after the first login if the VM is reachable by other people:
 passwd
 ```
 
-After boot, open `http://<vm-ip>/`, log in to lmproxy, then start the proxy.
+After boot, open `http://<vm-ip>/` over IPv4, log in to lmproxy, then start the
+proxy. Clients on the same private IPv4 LAN can use the mixed port. Public IPv4
+sources and IPv6 clients are dropped by the guest firewall.
 
 ## Build
 
@@ -128,9 +134,10 @@ qm start 200
 Attach one VirtIO NIC to the LAN bridge. Keep the VM without a swap disk.
 lmproxy refuses to run when swap is present.
 
-Find `lmproxy-openwrt` in the main router's DHCP leases, then open LuCI at
-`http://<vm-ip>/`. Log in as `root` with password `lmproxy`. Point clients at
-`http://<vm-ip>:53660` or `socks5://<vm-ip>:53660`.
+Find `lmproxy-openwrt` in the DHCP leases of the network attached to `vmbr0`,
+then open LuCI at `http://<vm-ip>/`. Log in as `root` with password `lmproxy`.
+Point clients at `http://<vm-ip>:53660` or `socks5://<vm-ip>:53660`. Use the
+IPv4 address. The VM does not listen for management or proxy traffic on IPv6.
 
 ## Updating the lock
 

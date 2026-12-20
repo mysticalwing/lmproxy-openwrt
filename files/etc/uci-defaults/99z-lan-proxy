@@ -1,6 +1,6 @@
 #!/bin/sh
-# First-boot setup for a LAN proxy host: DHCP client, no local DHCP,
-# mixed-port LAN access, transparent proxy and DNS hijack off.
+# First-boot setup for a LAN proxy host: IPv4 DHCP client, no local DHCP,
+# no IPv6, mixed-port LAN access, transparent proxy and DNS hijack off.
 
 SERVICE='apex_ua_net_lmcl_82bf42b23026'
 ROOT_PASSWORD='lmproxy'
@@ -13,29 +13,108 @@ $ROOT_PASSWORD
 EOF
 
 uci set network.lan.proto='dhcp'
+uci set network.lan.ipv6='0'
 uci -q delete network.lan.ipaddr
 uci -q delete network.lan.netmask
 uci -q delete network.lan.gateway
 uci -q delete network.lan.dns
 uci -q delete network.lan.ip6assign
 uci -q delete network.lan.ip6addr
+uci -q delete network.lan6
+uci -q delete network.wan6
+
+if uci -q get network.wan >/dev/null; then
+	uci set network.wan.ipv6='0'
+fi
 
 uci set dhcp.lan.ignore='1'
 uci -q set dhcp.lan.dhcpv6='disabled'
 uci -q set dhcp.lan.ra='disabled'
+uci -q set dhcp.lan.ndp='disabled'
+/etc/init.d/odhcpd stop >/dev/null 2>&1 || true
+/etc/init.d/odhcpd disable >/dev/null 2>&1 || true
+
+uci -q delete uhttpd.main.listen_http
+uci add_list uhttpd.main.listen_http='0.0.0.0:80'
+uci -q delete uhttpd.main.listen_https
+uci add_list uhttpd.main.listen_https='0.0.0.0:443'
+
+# Treat the uplink as untrusted: default deny, then allow private IPv4
+# clients to reach management and the mixed proxy port.
+uci set firewall.@defaults[0].input='REJECT'
+uci set firewall.@defaults[0].forward='REJECT'
+
+idx=0
+while uci -q get firewall.@zone[$idx] >/dev/null; do
+	if [ "$(uci -q get firewall.@zone[$idx].name)" = 'lan' ]; then
+		uci set firewall.@zone[$idx].input='REJECT'
+		uci set firewall.@zone[$idx].forward='REJECT'
+	fi
+	idx=$((idx + 1))
+done
+
+uci -q delete firewall.lmproxy_dhcp
+uci set firewall.lmproxy_dhcp='rule'
+uci set firewall.lmproxy_dhcp.name='Allow-DHCP-Client'
+uci set firewall.lmproxy_dhcp.src='lan'
+uci set firewall.lmproxy_dhcp.proto='udp'
+uci set firewall.lmproxy_dhcp.src_port='67'
+uci set firewall.lmproxy_dhcp.dest_port='68'
+uci set firewall.lmproxy_dhcp.family='ipv4'
+uci set firewall.lmproxy_dhcp.target='ACCEPT'
+
+uci -q delete firewall.lmproxy_icmp
+uci set firewall.lmproxy_icmp='rule'
+uci set firewall.lmproxy_icmp.name='Allow-LAN-Ping'
+uci set firewall.lmproxy_icmp.src='lan'
+uci set firewall.lmproxy_icmp.proto='icmp'
+uci set firewall.lmproxy_icmp.family='ipv4'
+uci set firewall.lmproxy_icmp.target='ACCEPT'
+uci add_list firewall.lmproxy_icmp.src_ip='10.0.0.0/8'
+uci add_list firewall.lmproxy_icmp.src_ip='100.64.0.0/10'
+uci add_list firewall.lmproxy_icmp.src_ip='172.16.0.0/12'
+uci add_list firewall.lmproxy_icmp.src_ip='192.168.0.0/16'
+
+uci -q delete firewall.lmproxy_tcp
+uci set firewall.lmproxy_tcp='rule'
+uci set firewall.lmproxy_tcp.name='Allow-LAN-Proxy-TCP'
+uci set firewall.lmproxy_tcp.src='lan'
+uci set firewall.lmproxy_tcp.proto='tcp'
+uci set firewall.lmproxy_tcp.dest_port='22 80 443 53660'
+uci set firewall.lmproxy_tcp.family='ipv4'
+uci set firewall.lmproxy_tcp.target='ACCEPT'
+uci add_list firewall.lmproxy_tcp.src_ip='10.0.0.0/8'
+uci add_list firewall.lmproxy_tcp.src_ip='100.64.0.0/10'
+uci add_list firewall.lmproxy_tcp.src_ip='172.16.0.0/12'
+uci add_list firewall.lmproxy_tcp.src_ip='192.168.0.0/16'
+
+uci -q delete firewall.lmproxy_udp
+uci set firewall.lmproxy_udp='rule'
+uci set firewall.lmproxy_udp.name='Allow-LAN-Proxy-UDP'
+uci set firewall.lmproxy_udp.src='lan'
+uci set firewall.lmproxy_udp.proto='udp'
+uci set firewall.lmproxy_udp.dest_port='53660'
+uci set firewall.lmproxy_udp.family='ipv4'
+uci set firewall.lmproxy_udp.target='ACCEPT'
+uci add_list firewall.lmproxy_udp.src_ip='10.0.0.0/8'
+uci add_list firewall.lmproxy_udp.src_ip='100.64.0.0/10'
+uci add_list firewall.lmproxy_udp.src_ip='172.16.0.0/12'
+uci add_list firewall.lmproxy_udp.src_ip='192.168.0.0/16'
 
 if uci -q get "$SERVICE.config" >/dev/null; then
-  uci set "$SERVICE.config.allow_lan=1"
-  uci set "$SERVICE.config.transparent_proxy=0"
-  uci set "$SERVICE.config.dns_hijack=0"
-  uci commit "$SERVICE"
-  chmod 600 "/etc/config/$SERVICE"
-  /etc/init.d/"$SERVICE" enable
-  /etc/init.d/"$SERVICE" restart
+	uci set "$SERVICE.config.allow_lan=1"
+	uci set "$SERVICE.config.transparent_proxy=0"
+	uci set "$SERVICE.config.dns_hijack=0"
+	uci commit "$SERVICE"
+	chmod 600 "/etc/config/$SERVICE"
+	/etc/init.d/"$SERVICE" enable
+	/etc/init.d/"$SERVICE" restart
 fi
 
 uci commit network
 uci commit dhcp
 uci commit system
+uci commit uhttpd
+uci commit firewall
 
 exit 0
