@@ -30,7 +30,6 @@ jobs:
           sudo apt-get install -y \
             build-essential \
             gawk \
-            getopt \
             unzip \
             rsync \
             wget \
@@ -39,6 +38,7 @@ jobs:
             qemu-utils \
             python3 \
             gzip
+          command -v getopt >/dev/null
 
       - name: Resolve firmware version
         id: version

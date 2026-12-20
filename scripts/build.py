@@ -40,6 +40,7 @@ REQUIRED_TOOLS = (
     "make",
     "gcc",
     "gawk",
+    "getopt",
     "unzip",
     "rsync",
     "wget",

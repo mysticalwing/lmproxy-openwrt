@@ -67,9 +67,11 @@ sources and IPv6 clients are dropped by the guest firewall.
 
 ## Build
 
-Host tools: `make`, `gcc`, `gawk`, `unzip`, `rsync`, `wget`, `file`, `tar`,
-`zstd`, `python3`, `qemu-img`. OpenWrt Image Builder itself requires
-`python3`. `qemu-img` converts the boot disks to `.qcow2` for Proxmox.
+Host tools: `make`, `gcc`, `gawk`, `getopt`, `unzip`, `rsync`, `wget`, `file`,
+`tar`, `zstd`, `python3`, `qemu-img`. On Debian and Ubuntu, `getopt` comes
+from the essential `util-linux` package. OpenWrt Image Builder itself
+requires `python3`. `qemu-img` converts the boot disks to `.qcow2` for
+Proxmox.
 
 ```bash
 python3 scripts/build.py
