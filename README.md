@@ -1,9 +1,9 @@
 # lmproxy-openwrt
 
 Build a preconfigured OpenWrt x86_64 image that runs lmproxy as a LAN mixed-port
-host. The VM does not act as a router: it takes an IPv4 DHCP address from the
-existing LAN, leaves gateway and DNS on the main router, and exposes HTTP/SOCKS
-on port `53660`.
+host. The VM does not act as a router: each NIC takes an IPv4 DHCP address
+from the LAN it is attached to, leaves gateway and DNS on the main router,
+and exposes HTTP/SOCKS on port `53660`.
 
 This repository is self-contained and does not depend on nix.router.
 
@@ -36,9 +36,11 @@ python3 scripts/build.py --print-version
 - The locked lmproxy APK from `lock.json`
 - First-boot defaults in `files/etc/uci-defaults/99z-lan-proxy`:
   - hostname `lmproxy-openwrt`
-  - LAN as an IPv4 DHCP client
-  - if LAN is later switched to a static address with a gateway and no DNS,
-    `/etc/hotplug.d/iface/99-lan-static-dns` uses the gateway as DNS
+  - every physical NIC as a LAN IPv4 DHCP client (`lan`, then `lan2`,
+    `lan3`, ...). Extra NICs stay on separate interfaces and are not bridged
+    together. The default WAN interface is removed
+  - if a LAN interface is later switched to a static address with a gateway
+    and no DNS, `/etc/hotplug.d/iface/99-lan-static-dns` uses the gateway as DNS
   - IPv6 disabled on the host, so the VM does not take a global address
   - local DHCP, DHCPv6, and RA disabled
   - firewall default deny; private IPv4 clients may reach TCP 22/80/443/53660
@@ -66,12 +68,14 @@ passwd
 ```
 
 After boot, open `http://<vm-ip>/` over IPv4, log in to lmproxy, then start the
-proxy. Clients on the same private IPv4 LAN can use the mixed port. Public IPv4
-sources and IPv6 clients are dropped by the guest firewall.
+proxy. Clients on each attached private IPv4 LAN can use the mixed port at the
+VM address on that same LAN. Public IPv4 sources and IPv6 clients are dropped
+by the guest firewall.
 
-To keep a fixed LAN address, edit `lan` in LuCI: set the protocol to static,
-fill in the IPv4 address, netmask, and gateway, then save and apply. DNS is on
-the Advanced Settings tab as `Use custom DNS servers`. If that field is left
+To keep a fixed LAN address, edit the matching LAN interface in LuCI (`lan`,
+or `lan2` / `lan3` for extra NICs): set the protocol to static, fill in the
+IPv4 address, netmask, and gateway, then save and apply. DNS is on the
+Advanced Settings tab as `Use custom DNS servers`. If that field is left
 empty, the image uses the gateway as DNS. A static address without DNS can
 reach the LAN and public IPs, but name lookups fail and lmproxy cannot log in.
 
@@ -157,17 +161,21 @@ qm set 200 --scsi0 local-lvm:vm-200-disk-0
 qm start 200
 ```
 
-Attach one VirtIO NIC to the LAN bridge. Keep the VM without a swap disk.
+Attach each VirtIO NIC to the LAN bridge that NIC should serve. Each NIC
+becomes a separate LAN DHCP client, so different NICs can sit on different
+segments. Keep the VM without a swap disk.
 lmproxy refuses to run when swap is present. Enable **QEMU Guest Agent** on
 the VM; Proxmox attaches the virtio serial port when the VM starts. If that
 option is turned on while the VM is already running, shut the VM down and
 start it again.
 
-After the agent is running, the VM summary page shows the guest IPv4 address.
-The same address is also in the DHCP leases of the network attached to
-`vmbr0`. Open LuCI at `http://<vm-ip>/`. Log in as `root` with password `lmproxy`.
-Point clients at `http://<vm-ip>:53660` or `socks5://<vm-ip>:53660`. Use the
-IPv4 address. The VM does not listen for management or proxy traffic on IPv6.
+After the agent is running, the VM summary page shows the guest IPv4
+addresses. The same addresses are also in the DHCP leases of the networks
+attached to the VM NICs. Open LuCI at `http://<vm-ip>/` using the address on
+the client LAN. Log in as `root` with password `lmproxy`. Point clients at
+`http://<vm-ip>:53660` or `socks5://<vm-ip>:53660`, again using the VM address
+on that client LAN. Use IPv4. The VM does not listen for management or proxy
+traffic on IPv6.
 
 ## Updating the lock
 
